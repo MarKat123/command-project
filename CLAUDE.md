@@ -11,23 +11,22 @@ the short version plus where things stand right now.
 
 ## Where things stand (updated 2026-11-30)
 
-- **Current version: v0.4.1** (tagged, pushed to `origin/Development`, last code work 2026-10-07).
-- **`main` does not have v0.4.1 yet.** `origin/main` stops at v0.4.0 (PR #3). Still open: the
-  v0.4.1 commit and the README commit that documents RigctlDaemon (`35db01f`).
-- **Local `main` is stale** (at v0.3.0 / PR #2). Run `git pull` on `main` before merging into it.
+- **Current version: v0.4.1**, on `main` (PR #4, merged 2026-11-30), with local and `origin`
+  in sync. Last code work was 2026-10-07. Nothing is in flight.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
   above the table).
 
 ### Next step
 
-Open a PR `Development` → `main` for v0.4.1 and merge it, then fast-forward local `main`.
-After that, nothing is in flight. New work starts on `Development`.
+Pick something from the Backlog below. Band-hop (feature 1) is the natural first one because
+frequency aliases (feature 2) plug into it. New work starts on `Development`. Before merging to
+`main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
+for seven weeks).
 
 ## Backlog
 
 ### Loose ends
-- Merge v0.4.1 `Development` → `main` (see Next step above).
 - Review the `BAND_PLAN` default frequencies against the operator's actual preferences.
 
 ### Debug
