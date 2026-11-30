@@ -1,7 +1,8 @@
 # CLAUDE.md – radiocontrol
 
-Personal CLI that drives a Yaesu FTDX10 (FT-710 compatible) by sending CAT commands
-over `rigctld`'s TCP socket (localhost:4532). Single maintainer; the project sits idle for
+Personal CLI that drives Yaesu rigs by sending CAT commands over `rigctld`'s TCP socket
+(localhost:4532): an FTDX10 and an FT-710 at two locations (`CapeCod` → COM7,
+`Charlotte` → COM5). The two are mostly CAT-compatible, but not entirely (see Backlog → Debug). Single maintainer; the project sits idle for
 weeks or months at a time, so **re-orient before diving in**.
 
 **[README.md](README.md) is the detailed reference.** It covers both installs, PATH
@@ -22,6 +23,32 @@ the short version plus where things stand right now.
 
 Open a PR `Development` → `main` for v0.4.1 and merge it, then fast-forward local `main`.
 After that, nothing is in flight. New work starts on `Development`.
+
+## Backlog
+
+### Loose ends
+- Merge v0.4.1 `Development` → `main` (see Next step above).
+- Review the `BAND_PLAN` default frequencies against the operator's actual preferences.
+
+### Debug
+- **FT-710 panadapter cursor-centering is different.** The `SS06` cursor-centering /
+  cursor-scroll steps in `setCW()`/`setSSB()` (added in v0.4.1, tuned on the FTDX10) don't leave
+  the FT-710's panadapter in cursor mode at mid-band the way they do on the FTDX10. Needs a
+  hands-on session with the FT-710 (Cape Cod) and its CAT manual. Compare what `SS06` accepts or
+  how it behaves; the fix may need a per-radio branch keyed off `LOCATION_VAR`.
+
+### Features
+1. **Band-hop from the tune prompt.** While `ft()` waits at its tune prompt, typing another
+   `t<band>c`/`t<band>s` command abandons the current tune and goes straight into the new band.
+   The old return path is skipped. Plain Enter behaves as today; unrecognized input gets the
+   prompt again. Done as a loop in `tuneBand()`, not nested calls, so nothing builds up however
+   many times you hop. Needs live testing of the abandoned exit path: VFOB mode, keyer state,
+   CW↔SSB hops.
+2. **Frequency-style band aliases.** `t7`→40m, `t14`→20m, `t18`→17m, `t21`→15m,
+   `t25`→12m, `t28`→10m, each with `c` and `s` forms (12 new commands). On purpose, there are
+   **no** aliases for 160m, 80m or 30m, so `t10c` always means 10 meters. Aliases live in one
+   table next to `BAND_PLAN`, and the functions are generated from it rather than hand-written.
+   Each still needs a `[project.scripts]` line. The band-hop prompt (feature 1) accepts aliases too.
 
 ## Layout
 
