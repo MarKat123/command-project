@@ -9,18 +9,25 @@ weeks or months at a time, so **re-orient before diving in**.
 precedence, debugging, the RigctlDaemon task, and the full version history. This file is
 the short version plus where things stand right now.
 
-## Where things stand (updated 2026-11-30)
+## Where things stand (updated 2026-12-15)
 
-- **Current version: v0.4.1**, on `main` (PR #4, merged 2026-11-30), with local and `origin`
-  in sync. Last code work was 2026-10-07. Nothing is in flight.
+- **Released version: v0.4.1**, on `main` (PR #4, merged 2026-11-30).
+- **On `Development`, not yet released (planned v0.4.2):** `Scott()` now calls `setCW()` first, then
+  applies only its differences, including 5W. This fixes it doing nothing useful from an SSB band
+  (the rig ignores `BI`/`KR` outside CW). `NoScott()` is now `setCW()` + `pmax()`. Both therefore
+  reset VFO-A selection, pitch, filters and panadapter span/cursor (accepted). `Scott` confirmed
+  working by the operator 2026-12-15; `NoScott` has only had a dry run with a fake rig.
+- **The Python setup needs repair** (see Backlog → Python setup). Radio commands work, but VS Code
+  debugging doesn't, and some commands bypass pipx.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
   above the table).
 
 ### Next step
 
-Pick something from the Backlog below. Band-hop (feature 1) is the natural first one because
-frequency aliases (feature 2) plug into it. New work starts on `Development`. Before merging to
+Do the Python setup repair first (Backlog), so every command runs the same code and debugging
+works. Then finish v0.4.2 and move on to band-hop (feature 1), which frequency aliases
+(feature 2) plug into. New work starts on `Development`. Before merging to
 `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -28,6 +35,17 @@ for seven weeks).
 
 ### Loose ends
 - Review the `BAND_PLAN` default frequencies against the operator's actual preferences.
+
+### Python setup (found 2026-12-15, nothing changed yet; ask before each step)
+- **Two old global copies of radiocontrol are installed in Python 3.14:** 0.1.0 in `C:\Python314`,
+  and 0.2.0 (editable) in the user's `AppData\Roaming\Python\Python314`. `C:\Python314\Scripts` is
+  ahead of pipx on PATH, so `Scott`, `NoScott`, `PCOff`, `PCON` and `p5`…`p100` bypass pipx and run
+  `src/radiocontrol.py` live: **edits to that file affect them immediately.**
+- **`.venv` is broken.** It was built on Python 3.13.7, which was uninstalled on 2026-11-15.
+- Repair, in order: (1) uninstall both global copies of **radiocontrol** (`C:\Python314` may need
+  admin), **keeping Python 3.14 itself**, which pipx depends on; (2) rebuild `.venv` on 3.14 and
+  `pip install -e .` into it; (3) `py -m pipx install --force .`; (4) in a new terminal, check that
+  `where.exe Scott` shows only `.local\bin`; (5) update the README, which still says Python 3.13.
 
 ### Debug
 - **FT-710 panadapter cursor-centering is different.** The `SS06` cursor-centering /
@@ -48,6 +66,27 @@ for seven weeks).
    **no** aliases for 160m, 80m or 30m, so `t10c` always means 10 meters. Aliases live in one
    table next to `BAND_PLAN`, and the functions are generated from it rather than hand-written.
    Each still needs a `[project.scripts]` line. The band-hop prompt (feature 1) accepts aliases too.
+3. **`Scott` sets power to 5W.** Done, unreleased (see Where things stand).
+4. **`setCW` uses the 300Hz roofing filter** (now 500Hz, `RF04`). Open: confirm the 300Hz filter is
+   installed in the FTDX10, the CAT code for it, and what the FT-710 does. DSP width is 350Hz, so the
+   roofing filter would become the narrower of the two.
+5. **Split with a number.** Create a split with VFO-B offset by the given number (fixed-point?), with
+   a wide filter on VFO-B. Open: confirm the number means kHz up (`split 1.5` = +1.5 kHz), and
+   whether CAT allows a separate filter width for VFO-B.
+6. **FT8 mode setup command.** Desired settings are already in the "FT8 Settings" comment in
+   `radiocontrol.py`; the CAT codes still need looking up.
+7. **Route radio audio to the PC headphones.** Try Windows' "Listen to this device" on the rig's
+   USB audio first; it may need no code.
+8. **Investigate a PC-to-PC audio channel** for operating remotely.
+9. **WSPR plan with graphical output, plus a "grayline" program** (possibly a separate program):
+   - Wake up at certain times: an hour before/after sunrise and sunset.
+   - Turn on the radio and verify it is on.
+   - Set modes for WSPR on all bands: DATA-U, roofing filter 3K, attenuator offset, IPO = IPO,
+     AGC OFF, power 5W.
+   - Check WSJT-X first: its WSPR band hopping is believed to cover sunrise/sunset grayline periods
+     already, and it should be able to share the rig through `rigctld`.
+
+Suggested order (not yet agreed): feature 4 to complete v0.4.2, then 1 and 2 as v0.5.0.
 
 ## Layout
 

@@ -268,10 +268,14 @@ def Scott():
     if checkdebug():
         print("\nScott detected\n")
 
+    # Start from the setCW() baseline, then apply only what differs. This
+    # also puts the rig in CW mode first -- BI/KR are ignored outside CW, so
+    # Scott() previously did nothing useful when invoked from SSB.
+    setCW()
     send_rig("W BI0; 0")        # Set BREAK-IN to OFF
     send_rig("W ML1025; 0")     # Set MONITOR to 25
     send_rig("W KS020; 0")      # Set KEY SPEED to 20 WPM
-    send_rig("W KR1; 0")        # Set KEYER to ON
+    setpower(5)                 # Set POWER to 5W
 
     return
  
@@ -279,10 +283,8 @@ def NoScott():
     if checkdebug():
         print("\nNoScott detected\n")
 
-    send_rig("W BI1; 0")        # Set BREAK-IN to ON
-    send_rig("W ML1010; 0")     # Set MONITOR to 10
-    send_rig("W KR1; 0")        # Set KEYER to ON
-    send_rig("W KS024; 0")      # Set KEY SPEED to 24 WPM
+    setCW()                     # Normal CW: break-in on, monitor 10, 24 WPM
+    pmax()                      # Undo Scott()'s 5W: back to the band's max
     return
 
 def pcoff():
