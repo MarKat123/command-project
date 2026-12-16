@@ -9,28 +9,21 @@ weeks or months at a time, so **re-orient before diving in**.
 precedence, debugging, the RigctlDaemon task, and the full version history. This file is
 the short version plus where things stand right now.
 
-## Where things stand (updated 2026-12-15)
+## Where things stand (updated 2026-12-16)
 
-- **Released version: v0.4.1**, on `main` (PR #4, merged 2026-11-30).
-- **On `Development`, not yet released (planned v0.4.2):** `Scott()` now calls `setCW()` first, then
-  applies only its differences, including 5W. This fixes it doing nothing useful from an SSB band
-  (the rig ignores `BI`/`KR` outside CW). `NoScott()` is now `setCW()` + `pmax()`. Both therefore
-  reset VFO-A selection, pitch, filters and panadapter span/cursor (accepted). `Scott` confirmed
-  working by the operator 2026-12-15; `NoScott` has only had a dry run with a fake rig.
-- **Also unreleased:** `setCW()` selects the 300Hz roofing filter (`RF05`), and new `rigon`/`rigoff`
-  commands. Both confirmed on the FTDX10 2026-12-16. `rigoff` sets 5W first, so the rig comes back up at 5W.
-  `getfrequency()` now returns None, not 20 Hz, when the rig is off (`RPRT -20`).
-- **Python setup repaired 2026-12-15.** All 36 commands run from pipx only, with the current
-  `Development` code. `.venv` is on Python 3.14. Plain-language steps are in the README ("How to clean
-  up the Python setup"). Left to do: confirm F5 debugging in VS Code, then delete `.venv-old`.
+- **Released version: v0.4.2** (2026-12-16), on `main`. Tested on the FTDX10: `rigon`/`rigoff`, the
+  `Scott`/`NoScott` rework, the 300Hz roofing filter, and `getfrequency()` with the rig off.
+  Details are in the README History. Nothing is in flight.
+- **Python setup is healthy:** all commands run from pipx only, and `.venv` is on Python 3.14.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
   above the table).
 
 ### Next step
 
-Finish testing on the rig (`NoScott`, `t40c` then `t40s`) and release. Then build `grayline`
-(feature 9), starting with `wsprband`. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Build `grayline` (feature 9), starting with `wsprband(band)`. It needs the operator's attenuator
+setting for 80/40/30/20 (suggested: all off to start). Also fix `getmode()`, which reads a
+`rigctld` error as mode "T" when the rig is off. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -58,10 +51,8 @@ for seven weeks).
    **no** aliases for 160m, 80m or 30m, so `t10c` always means 10 meters. Aliases live in one
    table next to `BAND_PLAN`, and the functions are generated from it rather than hand-written.
    Each still needs a `[project.scripts]` line. The band-hop prompt (feature 1) accepts aliases too.
-3. **`Scott` sets power to 5W.** Done, unreleased (see Where things stand).
-4. **`setCW` uses the 300Hz roofing filter.** Done, unreleased (`RF05`; the rig reads back `RF0A`).
-   FTDX10 only; the FT-710's CAT manual has no `RF` command. DSP width is still 350Hz.
-   Also test `t40c` then `t40s`: `setSSB()` never sets a roofing filter, so check it goes back to 3kHz.
+3. `Scott` at 5W: done in v0.4.2.
+4. 300Hz roofing filter in `setCW`: done in v0.4.2 (FTDX10 only; the FT-710 has no `RF` command).
 5. **Split with a number.** Create a split with VFO-B offset by the given number (fixed-point?), with
    a wide filter on VFO-B. Open: confirm the number means kHz up (`split 1.5` = +1.5 kHz), and
    whether CAT allows a separate filter width for VFO-B.
