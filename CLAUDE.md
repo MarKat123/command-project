@@ -24,8 +24,8 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Put the WSPR_Grayline settings file in place, then run `grayline test` on the real radio (feature 9),
-then a full window, then release v0.5.0. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Find out why WSJT-X decoded nothing during `grayline test` (see feature 9); the operator is experimenting
+with FT8 and WSPR by hand. Then run a full window and release v0.5.0. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -64,7 +64,15 @@ for seven weeks).
    USB audio first; it may need no code.
 8. **Investigate a PC-to-PC audio channel** for operating remotely.
 9. **`grayline`: low-band WSPR at sunrise/sunset.** Built 2026-12-16 (`src/grayline.py`, `src/suntimes.py`);
-   simulated tests pass, **not yet run on the real radio**. Usage is at the top of `grayline.py`.
+   usage is at the top of `grayline.py`. `grayline test` on the real radio 2026-12-16: setup, hopping,
+   restore and power-off all worked, but **WSJT-X decoded nothing** on 20m or 80m.
+   - **Open: no decodes.** Signals were visible on the rig's panadapter but not in WSJT-X, and FT8 had
+     decoded through the same sound device 40 min earlier. So suspect the audio: first AGC off, then
+     preamps off (IPO). To run this WSJT-X copy by hand:
+     `C:\WSJT\wsjtx\bin\wsjtx.exe --rig-name WSPR_Grayline` (it does not set the rig's mode or filters).
+   - **Open: antenna tuner.** It needs a carrier (up to 10s) on every band change and can't be bypassed, so
+     receive-only hopping leaves it matched to the last band transmitted on. WSJT-X's Tune only runs with
+     Enable Tx on, and may be too short. Fallback idea: one pre-tuned band per run.
    - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
    - Leaves the radio alone if it is already on, unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
