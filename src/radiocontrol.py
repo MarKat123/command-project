@@ -335,7 +335,7 @@ def setCW():
     send_rig("W BI1; 0")        # Set BREAK-IN to ON
     send_rig("W KR1; 0")        # Set KEYER to ON
     send_rig("W KP25; 0")       # Set PITCH to 550
-    send_rig("W RF04; 0")       # Set ROOFING FILTER to 500Hz
+    send_rig("W RF05; 0")       # Set ROOFING FILTER to 300Hz (optional filter, FTDX10 only)
     send_rig("W SH0007; 0")     # Set FILTER_WIDTH to 350Hz
     send_rig("W SS0520000; 0")  # Set PANADAPTER SPAN to 5kHz
     send_rig("W SS0640000; 0")  # Center the panadapter cursor
