@@ -1,5 +1,6 @@
 import atexit
 import socket
+import time
 import winreg
 import ctypes
 
@@ -165,7 +166,7 @@ def close_socket():
                 print("Socket closed")
             _socket_handle = None
 
-def send_rig(cmd: str):
+def send_rig(cmd: str, timeout: float = SOCKET_TIMEOUT_SECONDS):
     global _socket_handle
     s = get_socket_handle()
     if s is None:
@@ -173,6 +174,7 @@ def send_rig(cmd: str):
         return None
 
     try:
+        s.settimeout(timeout)
         full_cmd = f"{cmd}\n"   # lowercase w, newline terminator
         s.sendall(full_cmd.encode('utf-8'))
         if checkdebug():
@@ -186,7 +188,7 @@ def send_rig(cmd: str):
         return response
 
     except socket.timeout:
-        print(f"Rig did not respond within {SOCKET_TIMEOUT_SECONDS}s -- "
+        print(f"Rig did not respond within {timeout}s -- "
               "check the COM port / rig power and connection")
         # Force socket to reopen next time
         _socket_handle = None
@@ -201,6 +203,7 @@ def send_rig(cmd: str):
 Basic commands for the radio
 p5, p20, p40, p60, p80, p100 - set power levels
 pmax - set power to the max allowed for the current band (BAND_MAX_POWER)
+rigon, rigoff - turn the radio on/off (12V supply must already be on)
 Scott - set radio for Scott CW operation via Zoom
 NoScott - set radio for normal CW operation
 SetCW - set radio for CW operation with specific settings
@@ -264,14 +267,73 @@ def pmax():
     setpower(maxpower)
     return 1
 
+# ---------------------------------------------------------------------------
+# Power on/off. These use rigctld's own \set_powerstat command rather than a
+# raw "W PS1;" because hamlib handles the rig's wake-up sequence (dummy data,
+# then the real command 1-2 seconds later). Measured on the FTDX10: one
+# \set_powerstat 1 is enough and takes about 6 seconds to return -- longer
+# than the normal socket timeout, hence POWER_TIMEOUT_SECONDS. The rig's 12V
+# supply must be on and USB connected; there is no waking it otherwise.
+#
+# power_on()/power_off() return True/False for use by other programs.
+# rigon()/rigoff() are the console commands; their return value becomes the
+# process exit code, so 0 means success.
+# ---------------------------------------------------------------------------
+POWER_TIMEOUT_SECONDS = 20.0
+POWER_ATTEMPTS = 3
+
+def is_rig_on() -> bool:
+    """True only if the rig itself answers a frequency query. With the rig
+    off, rigctld replies with an error ("RPRT -20") instead."""
+    response = send_rig("W FA; 12", POWER_TIMEOUT_SECONDS)
+    return response is not None and response.startswith("FA")
+
+def power_on() -> bool:
+    for attempt in range(1, POWER_ATTEMPTS + 1):
+        if is_rig_on():
+            return True
+        if checkdebug():
+            print(f"Power-on attempt {attempt}")
+        send_rig("\\set_powerstat 1", POWER_TIMEOUT_SECONDS)
+        time.sleep(1)
+    return is_rig_on()
+
+def power_off() -> bool:
+    """Drops power to 5W first, so the rig always comes back up at low power."""
+    if not is_rig_on():
+        # Off, or unreachable? Only rigctld saying "0" counts as off.
+        return send_rig("\\get_powerstat", POWER_TIMEOUT_SECONDS) == "0"
+    setpower(5)
+    send_rig("\\set_powerstat 0", POWER_TIMEOUT_SECONDS)
+    time.sleep(2)
+    return send_rig("\\get_powerstat", POWER_TIMEOUT_SECONDS) == "0"
+
+def rigon():
+    if power_on():
+        print("Radio is on")
+        return 0
+    print("Radio did not turn on -- check the 12V supply and USB cable")
+    return 1
+
+def rigoff():
+    if power_off():
+        print("Radio is off")
+        return 0
+    print("Could not confirm the radio is off")
+    return 1
+
 def Scott():
     if checkdebug():
         print("\nScott detected\n")
 
+    # Start from the setCW() baseline, then apply only what differs. This
+    # also puts the rig in CW mode first -- BI/KR are ignored outside CW, so
+    # Scott() previously did nothing useful when invoked from SSB.
+    setCW()
     send_rig("W BI0; 0")        # Set BREAK-IN to OFF
     send_rig("W ML1025; 0")     # Set MONITOR to 25
     send_rig("W KS020; 0")      # Set KEY SPEED to 20 WPM
-    send_rig("W KR1; 0")        # Set KEYER to ON
+    setpower(5)                 # Set POWER to 5W
 
     return
  
@@ -279,10 +341,8 @@ def NoScott():
     if checkdebug():
         print("\nNoScott detected\n")
 
-    send_rig("W BI1; 0")        # Set BREAK-IN to ON
-    send_rig("W ML1010; 0")     # Set MONITOR to 10
-    send_rig("W KR1; 0")        # Set KEYER to ON
-    send_rig("W KS024; 0")      # Set KEY SPEED to 24 WPM
+    setCW()                     # Normal CW: break-in on, monitor 10, 24 WPM
+    pmax()                      # Undo Scott()'s 5W: back to the band's max
     return
 
 def pcoff():
@@ -333,7 +393,7 @@ def setCW():
     send_rig("W BI1; 0")        # Set BREAK-IN to ON
     send_rig("W KR1; 0")        # Set KEYER to ON
     send_rig("W KP25; 0")       # Set PITCH to 550
-    send_rig("W RF04; 0")       # Set ROOFING FILTER to 500Hz
+    send_rig("W RF05; 0")       # Set ROOFING FILTER to 300Hz (optional filter, FTDX10 only)
     send_rig("W SH0007; 0")     # Set FILTER_WIDTH to 350Hz
     send_rig("W SS0520000; 0")  # Set PANADAPTER SPAN to 5kHz
     send_rig("W SS0640000; 0")  # Center the panadapter cursor
@@ -394,8 +454,10 @@ def getfrequency():
         print("No response from rig — comm error")
         return None
 
+    # Must be a real "FA..." reply: with the rig off, rigctld answers with an
+    # error like "RPRT -20", whose digits would otherwise read as 20 Hz.
     digits = "".join(filter(str.isdigit, frequencystring))
-    if not digits:
+    if not frequencystring.startswith("FA") or not digits:
         print(f"Malformed frequency response: {frequencystring!r}")
         return None
 

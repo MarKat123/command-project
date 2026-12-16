@@ -8,7 +8,7 @@ keying, frequency, and a per-location `LOCATION` environment variable
 All the actual commands live as plain functions in [src/radiocontrol.py](src/radiocontrol.py)
 and are exposed as console scripts via `[project.scripts]` in
 [pyproject.toml](pyproject.toml) (`p5`, `p20`, `p40`, `p60`, `p80`, `p100`,
-`pmax`, `Scott`, `NoScott`, `PCOff`, `PCON`, `CapeCod`, `Charlotte`, `setCW`,
+`pmax`, `rigon`, `rigoff`, `Scott`, `NoScott`, `PCOff`, `PCON`, `CapeCod`, `Charlotte`, `setCW`,
 `ft`, `test`), plus a `t<band>c`/`t<band>s` family for band/mode changes
 (`t160c`/`t160s` through `t10c`/`t10s`, and `t30c` with no `t30s` since 30m
 has no phone allocation). Each `t<band>c`/`t<band>s` command sets the band,
@@ -37,7 +37,7 @@ is what makes both the debugger and the command line behave predictably.
 
 ### Dev environment (`.venv`)
 
-- Location: `.venv\Scripts\python.exe` (Python 3.13).
+- Location: `.venv\Scripts\python.exe` (Python 3.14, the one in `C:\Python314`).
 - Installed editable: `.venv\Scripts\python.exe -m pip install -e .`
 - This requires the `[build-system]` / `[tool.setuptools]` tables in
   `pyproject.toml` — without them, `pip install -e .` silently degrades or
@@ -110,8 +110,8 @@ available outside VS Code.
   on the *User* PATH, so they only win when nothing earlier already
   provides a same-named file.
 - **Don't `pip install` (or `pip install -e`) this package into any global
-  interpreter** (`C:\Python314`, the standalone `Python313` under
-  `AppData\Local\Programs\Python`, or with `--user`). This has happened by
+  interpreter** (`C:\Python314`, any other standalone Python, or with
+  `--user`). This has happened by
   accident more than once and each time produced a stale, silently-wrong
   copy that shadowed the real one depending on PATH order and terminal
   session. The only two installs that should ever exist are the `.venv`
@@ -122,6 +122,63 @@ available outside VS Code.
   via `[Environment]::SetEnvironmentVariable` don't affect already-open
   terminal sessions) — see which `.exe` answers and trace it back to which
   install produced it.
+
+## How to clean up the Python setup (last done December 15, 2026)
+
+**The short version:** when you type a command like `Scott`, Windows looks
+through a list of folders (the PATH) and runs the first `Scott.exe` it finds.
+If an old copy sits in an earlier folder, you get the old copy, with no
+warning. The cleanup removes the extra copies so only the right one is left.
+
+**What was wrong**
+
+1. There were three copies of `Scott`, `p5`, `PCON` and several others. Two
+   were left over from installing this project directly into the main Python
+   3.14, months earlier. One of those was first in line.
+2. VS Code debugging was broken. The project's private Python (`.venv`)
+   borrows from a Python installed on the PC. It was borrowing from 3.13,
+   which was uninstalled on November 15, 2026.
+
+**How to check.** Open a new PowerShell window and type:
+
+```
+where.exe Scott
+```
+
+The `.exe` matters, because plain `where` means something else in PowerShell.
+You should see exactly one line, ending in `.local\bin\Scott.exe`. More than
+one line means an extra copy is back.
+
+**How to fix it**
+
+1. **Remove the extra copies.** Open PowerShell with "Run as administrator"
+   (the `C:\Python314` folder is protected), then run these. The first moves
+   out of the project folder so Python doesn't get confused by the source code:
+   ```
+   cd $env:TEMP
+   py -m pip uninstall radiocontrol
+   ```
+   Repeat the second line until it says radiocontrol is not installed. Each
+   run removes only one copy. This removes *this project* from Python, **not
+   Python itself**. Never uninstall Python 3.14: everything here depends on it.
+2. **Rebuild the private Python for VS Code.** In a normal PowerShell window,
+   from the project folder. The first line keeps the old one as a spare:
+   ```
+   Rename-Item .venv .venv-old
+   py -3.14 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -e .
+   ```
+   Delete `.venv-old` once debugging works.
+3. **Refresh the everyday commands**, also from the project folder:
+   ```
+   py -m pipx install --force .
+   ```
+4. **Check again** with `where.exe Scott`.
+
+**If you ever uninstall or upgrade Python 3.14,** the everyday commands and
+VS Code debugging can both stop working. Install the new Python, then do
+steps 2 and 3 with its version number. If `py -m pipx` says there is no module
+named pipx, install pipx for the new Python first.
 
 ## Known quirks
 
@@ -251,3 +308,13 @@ each point this project was archived. `git tag` lists all of them;
   comment accuracy fixes (`pmax` added to the command summary docstring;
   `setCW()`'s header comment corrected from a stale `MONITOR = 15` to the
   actual `MONITOR = 10`).
+- **v0.4.2** — Added `rigon` / `rigoff`, which turn the radio on and off
+  through `rigctld` and confirm the result (the 12V supply must already be on;
+  waking takes 6-9 seconds). `rigoff` drops to 5W first. They replace the old
+  standalone scripts. Fixed `Scott()` doing nothing useful from an SSB band: it
+  never selected CW, and the rig ignores `BI`/`KR` outside CW. It now starts
+  from `setCW()`, then applies its own settings plus 5W; `NoScott()` is now
+  `setCW()` + `pmax()`. `setCW()` selects the optional 300Hz roofing filter
+  (`RF05`) instead of 500Hz. `getfrequency()` no longer reads a `rigctld` error
+  (`RPRT -20`, rig off) as 20 Hz. Repaired the Python setup (two stray global
+  installs, and a `.venv` whose Python had been uninstalled) and documented how.

@@ -9,25 +9,27 @@ weeks or months at a time, so **re-orient before diving in**.
 precedence, debugging, the RigctlDaemon task, and the full version history. This file is
 the short version plus where things stand right now.
 
-## Where things stand (updated 2026-11-30)
+## Where things stand (updated 2026-12-16)
 
-- **Current version: v0.4.1** (tagged, pushed to `origin/Development`, last code work 2026-10-07).
-- **`main` does not have v0.4.1 yet.** `origin/main` stops at v0.4.0 (PR #3). Still open: the
-  v0.4.1 commit and the README commit that documents RigctlDaemon (`35db01f`).
-- **Local `main` is stale** (at v0.3.0 / PR #2). Run `git pull` on `main` before merging into it.
+- **Released version: v0.4.2** (2026-12-16), on `main`. Tested on the FTDX10: `rigon`/`rigoff`, the
+  `Scott`/`NoScott` rework, the 300Hz roofing filter, and `getfrequency()` with the rig off.
+  Details are in the README History. Nothing is in flight.
+- **Python setup is healthy:** all commands run from pipx only, and `.venv` is on Python 3.14.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
   above the table).
 
 ### Next step
 
-Open a PR `Development` → `main` for v0.4.1 and merge it, then fast-forward local `main`.
-After that, nothing is in flight. New work starts on `Development`.
+Build `grayline` (feature 9), starting with `wsprband(band)`. It needs the operator's attenuator
+setting for 80/40/30/20 (suggested: all off to start). Also fix `getmode()`, which reads a
+`rigctld` error as mode "T" when the rig is off. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
+for seven weeks).
 
 ## Backlog
 
 ### Loose ends
-- Merge v0.4.1 `Development` → `main` (see Next step above).
 - Review the `BAND_PLAN` default frequencies against the operator's actual preferences.
 
 ### Debug
@@ -49,6 +51,35 @@ After that, nothing is in flight. New work starts on `Development`.
    **no** aliases for 160m, 80m or 30m, so `t10c` always means 10 meters. Aliases live in one
    table next to `BAND_PLAN`, and the functions are generated from it rather than hand-written.
    Each still needs a `[project.scripts]` line. The band-hop prompt (feature 1) accepts aliases too.
+3. `Scott` at 5W: done in v0.4.2.
+4. 300Hz roofing filter in `setCW`: done in v0.4.2 (FTDX10 only; the FT-710 has no `RF` command).
+5. **Split with a number.** Create a split with VFO-B offset by the given number (fixed-point?), with
+   a wide filter on VFO-B. Open: confirm the number means kHz up (`split 1.5` = +1.5 kHz), and
+   whether CAT allows a separate filter width for VFO-B.
+6. **FT8 mode setup command.** Desired settings are already in the "FT8 Settings" comment in
+   `radiocontrol.py`; the CAT codes still need looking up.
+7. **Route radio audio to the PC headphones.** Try Windows' "Listen to this device" on the rig's
+   USB audio first; it may need no code.
+8. **Investigate a PC-to-PC audio channel** for operating remotely.
+9. **`grayline`: low-band WSPR at sunrise/sunset.** First of a set of programs separate from
+   `radiocontrol.py` that use it as a toolbox. Design discussed 2026-12-15, nothing built:
+   - Runs any time and waits. Window: one hour before to one hour after sunrise and sunset,
+     calculated offline from `LOCATION_VAR`. If already in the window, start at once. Keep the PC awake.
+   - Start: radio on, poll until it answers (give up if it never does), save each band's settings,
+     set up 80/40/30/20, read settings back, start WSJT-X in WSPR mode.
+   - End: close WSJT-X, restore settings, 5W, radio off.
+   - WSJT-X does the band hopping (option B), not our program. It already uses `rigctld`
+     (Hamlib NET rigctl); hopping is currently off there. Use a separate WSJT-X configuration.
+   - All four bands load on the low-band antenna; 20-10 normally uses a different one.
+   - **Receive-only by default; `grayline tx` to transmit.** 47 CFR 97.203(d) allows unattended
+     (automatic control) beacons only from 28.2 MHz up, so 80-20 needs a control operator at the
+     control point (97.109). Open: how to enforce this in WSJT-X.
+   - Power: use `power_on()`/`power_off()` (done, return True/False). One `\set_powerstat 1` is enough,
+     taking about 6-9s. The 12V supply must be on and USB connected, or nothing can wake the rig.
+   - Settings per band: DATA-U `MD0C`, roofing 3kHz `RF02`, attenuator `RA0n` (0/6/12/18dB), IPO
+     `PA00`, AGC off `GT00`, 5W `PC005`. The rig keeps attenuator, IPO, roofing filter and AGC
+     separately per band. Open: attenuator value for each band.
+   - Still wanted: a WSPR plan with graphical output.
 
 ## Layout
 

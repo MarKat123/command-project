@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "radiocontrol"
-version = "0.4.1"
+version = "0.4.2"
 description = "Radio command CLI"
 requires-python = ">3.11"
 
@@ -20,6 +20,8 @@ p60 = "radiocontrol:p60"
 p80 = "radiocontrol:p80"
 p100 = "radiocontrol:p100"
 pmax = "radiocontrol:pmax"
+rigon = "radiocontrol:rigon"
+rigoff = "radiocontrol:rigoff"
 Scott = "radiocontrol:Scott"
 NoScott = "radiocontrol:NoScott"
 PCOff = "radiocontrol:pcoff"
