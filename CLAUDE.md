@@ -17,7 +17,9 @@ the short version plus where things stand right now.
   (the rig ignores `BI`/`KR` outside CW). `NoScott()` is now `setCW()` + `pmax()`. Both therefore
   reset VFO-A selection, pitch, filters and panadapter span/cursor (accepted). `Scott` confirmed
   working by the operator 2026-12-15; `NoScott` has only had a dry run with a fake rig.
-- **Also unreleased:** `setCW()` selects the 300Hz roofing filter (`RF05`); not yet tested on the rig.
+- **Also unreleased:** `setCW()` selects the 300Hz roofing filter (`RF05`), and new `rigon`/`rigoff`
+  commands. Both confirmed on the FTDX10 2026-12-16. `rigoff` sets 5W first, so the rig comes back up at 5W.
+  `getfrequency()` now returns None, not 20 Hz, when the rig is off (`RPRT -20`).
 - **Python setup repaired 2026-12-15.** All 36 commands run from pipx only, with the current
   `Development` code. `.venv` is on Python 3.14. Plain-language steps are in the README ("How to clean
   up the Python setup"). Left to do: confirm F5 debugging in VS Code, then delete `.venv-old`.
@@ -27,8 +29,8 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Test v0.4.2 on the rig (`NoScott`, 300Hz filter, `t40c` then `t40s`) and release it. Then `rigon`, which
-`grayline` (feature 9) depends on. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Finish testing on the rig (`NoScott`, `t40c` then `t40s`) and release. Then build `grayline`
+(feature 9), starting with `wsprband`. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -57,8 +59,8 @@ for seven weeks).
    table next to `BAND_PLAN`, and the functions are generated from it rather than hand-written.
    Each still needs a `[project.scripts]` line. The band-hop prompt (feature 1) accepts aliases too.
 3. **`Scott` sets power to 5W.** Done, unreleased (see Where things stand).
-4. **`setCW` uses the 300Hz roofing filter.** Coded as `RF05`, needs testing on the rig. The filter is
-   installed in the FTDX10; the FT-710's CAT manual has no `RF` command. DSP width is still 350Hz.
+4. **`setCW` uses the 300Hz roofing filter.** Done, unreleased (`RF05`; the rig reads back `RF0A`).
+   FTDX10 only; the FT-710's CAT manual has no `RF` command. DSP width is still 350Hz.
    Also test `t40c` then `t40s`: `setSSB()` never sets a roofing filter, so check it goes back to 3kHz.
 5. **Split with a number.** Create a split with VFO-B offset by the given number (fixed-point?), with
    a wide filter on VFO-B. Open: confirm the number means kHz up (`split 1.5` = +1.5 kHz), and
@@ -81,8 +83,8 @@ for seven weeks).
    - **Receive-only by default; `grayline tx` to transmit.** 47 CFR 97.203(d) allows unattended
      (automatic control) beacons only from 28.2 MHz up, so 80-20 needs a control operator at the
      control point (97.109). Open: how to enforce this in WSJT-X.
-   - `rigon`: needs wake-up data, then `PS1;` 1-2s later (USB only). Test whether one
-     `set_powerstat 1` is enough. Existing `rigon.py`/`rigoff.py` are one folder above the repo.
+   - Power: use `power_on()`/`power_off()` (done, return True/False). One `\set_powerstat 1` is enough,
+     taking about 6-9s. The 12V supply must be on and USB connected, or nothing can wake the rig.
    - Settings per band: DATA-U `MD0C`, roofing 3kHz `RF02`, attenuator `RA0n` (0/6/12/18dB), IPO
      `PA00`, AGC off `GT00`, 5W `PC005`. The rig keeps attenuator, IPO, roofing filter and AGC
      separately per band. Open: attenuator value for each band.
