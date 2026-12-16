@@ -13,7 +13,10 @@ the short version plus where things stand right now.
 
 - **Released version: v0.4.2** (2026-12-16), on `main`. Tested on the FTDX10: `rigon`/`rigoff`, the
   `Scott`/`NoScott` rework, the 300Hz roofing filter, and `getfrequency()` with the rig off.
-  Details are in the README History. Nothing is in flight.
+  Details are in the README History.
+- **On `Development`, unreleased:** the WSPR toolbox for `grayline`: `wsprband()`, `go_to_band()`,
+  `save_band()`, `restore_band()`. Tested on the FTDX10 2026-12-16: 80/40/30/20 set up, confirmed and
+  restored exactly. `getmode()` no longer reads a `rigctld` error as a mode.
 - **Python setup is healthy:** all commands run from pipx only, and `.venv` is on Python 3.14.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
@@ -21,9 +24,8 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Build `grayline` (feature 9), starting with `wsprband(band)`. It needs the operator's attenuator
-setting for 80/40/30/20 (suggested: all off to start). Also fix `getmode()`, which reads a
-`rigctld` error as mode "T" when the rig is off. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Build `grayline` (feature 9); its toolbox is done. Next pieces: sunrise/sunset times, then the
+waiting/start/stop program, then WSJT-X. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -76,9 +78,9 @@ for seven weeks).
      control point (97.109). Open: how to enforce this in WSJT-X.
    - Power: use `power_on()`/`power_off()` (done, return True/False). One `\set_powerstat 1` is enough,
      taking about 6-9s. The 12V supply must be on and USB connected, or nothing can wake the rig.
-   - Settings per band: DATA-U `MD0C`, roofing 3kHz `RF02`, attenuator `RA0n` (0/6/12/18dB), IPO
-     `PA00`, AGC off `GT00`, 5W `PC005`. The rig keeps attenuator, IPO, roofing filter and AGC
-     separately per band. Open: attenuator value for each band.
+   - Band setup: use `wsprband()` (done; attenuators and preamps off on all bands). Restore bands in
+     REVERSE order, because power is shared by all bands. Write the saved settings to a file
+     too, so they can be recovered if the program or PC dies mid-run.
    - Still wanted: a WSPR plan with graphical output.
 
 ## Layout

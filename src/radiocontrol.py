@@ -483,7 +483,8 @@ def getmode():
     if checkdebug():
         print("\nGet mode detected\n")
     modestring = send_rig("W MD0; 5")
-    if modestring is None or len(modestring) < 4:
+    # Must be a real "MD0X" reply, not a rigctld error like "RPRT -20" (rig off)
+    if modestring is None or not modestring.startswith("MD0") or len(modestring) < 4:
         print("Failed to retrieve mode")
         return None
     if checkdebug():
@@ -677,6 +678,139 @@ def t10s():
     if checkdebug():
         print("\nt10s detected\n")
     return tuneBand("10m", "ssb")
+
+# ---------------------------------------------------------------------------
+# WSPR band setup, for unattended programs (grayline). Unlike the commands
+# above, everything here is read back from the rig and reported True/False,
+# since nobody may be watching. Not exposed as console commands.
+#
+# The rig keeps attenuator, IPO, roofing filter and AGC separately for each
+# band, so every band needs its own setup. Typical use, once per band:
+#     go_to_band(b); saved[b] = save_band(); wsprband(b)
+#     ... operate ...
+#     go_to_band(b); restore_band(saved[b])
+# Restore the bands in REVERSE order. Power and some others are shared by all
+# bands, so only the first band saved holds their original values.
+# ---------------------------------------------------------------------------
+# Band: (BS band-select code, standard WSPR dial frequency in Hz)
+WSPR_BANDS = {
+    "80m": ("01",  3_568_600),
+    "40m": ("03",  7_038_600),
+    "30m": ("04", 10_138_700),
+    "20m": ("05", 14_095_600),
+}
+
+# CAT setting: (reply length, WSPR value). The reply length must be exact --
+# ask rigctld for too many characters and it waits until it times out.
+# Mode must be first: filter and width settings depend on it.
+WSPR_SETTINGS = {
+    "MD0":  (5, "C"),     # Mode: DATA-U
+    "RF0":  (5, "2"),     # Roofing filter: 3kHz (FTDX10 only)
+    "NA0":  (5, "0"),     # Narrow: off
+    "SH0":  (7, "018"),   # Width: 3000Hz in DATA modes
+    "RA0":  (5, "0"),     # Attenuator: off
+    "PA0":  (5, "0"),     # Preamps: off (IPO)
+    "GT0":  (5, "0"),     # AGC: off
+    "NB0":  (5, "0"),     # Noise blanker: off
+    "NR0":  (5, "0"),     # Noise reduction (DNR): off
+    "BC0":  (5, "0"),     # Auto notch (DNF): off
+    "BP00": (8, "000"),   # Manual notch: off
+    "CO00": (9, "0000"),  # Contour: off
+    "PC":   (6, "005"),   # Power: 5W
+}
+
+# Two settings are reported with different codes than they are set with.
+READ_TO_SET = {
+    "RF0": {"6": "1", "7": "2", "9": "4", "A": "5"},
+    "GT0": {"5": "4", "6": "4"},   # AUTO-FAST/MID/SLOW are all set as AUTO
+}
+
+def read_setting(code: str):
+    """The rig's current value for a WSPR_SETTINGS code, in the form used to
+    set it, or None if the rig didn't give a proper answer."""
+    length = WSPR_SETTINGS[code][0]
+    response = send_rig(f"W {code}; {length}")
+    if response is None or not response.startswith(code) or ";" not in response:
+        return None
+    value = response[len(code):response.index(";")]
+    return READ_TO_SET.get(code, {}).get(value, value)
+
+def write_setting(code: str, value: str) -> bool:
+    """Set, then read back to confirm. Tries twice."""
+    for _ in range(2):
+        send_rig(f"W {code}{value}; 0")
+        time.sleep(0.1)
+        actual = read_setting(code)
+        if actual == value:
+            return True
+    print(f"Setting {code} did not take: wanted {value}, rig says {actual}")
+    return False
+
+def has_roofing_filters() -> bool:
+    """False only for the FT-710 (ID 0800), which has no RF command."""
+    response = send_rig("W ID; 7")
+    return response is None or not response.startswith("ID0800")
+
+def write_frequency(frequency: int) -> bool:
+    for _ in range(2):
+        setfrequency(frequency)
+        time.sleep(0.3)         # let a band change settle
+        if getfrequency() == frequency:
+            return True
+    print(f"Frequency did not change to {frequency}")
+    return False
+
+def go_to_band(band: str) -> bool:
+    """Switch VFO-A to a band, at the frequency and mode last used there.
+    Does nothing if already on it, because selecting the current band again
+    steps through the rig's band-stack memories."""
+    send_rig("W VS0; 0")        # VFO-A as primary
+    current = getfrequency()
+    if current is None:
+        return False
+    if getBandForFrequency(current) == band:
+        return True
+    send_rig(f"W BS{WSPR_BANDS[band][0]}; 0")
+    time.sleep(0.5)
+    current = getfrequency()
+    return current is not None and getBandForFrequency(current) == band
+
+def save_band():
+    """Frequency and settings of the current band, for restore_band().
+    None if anything could not be read."""
+    saved = {"frequency": getfrequency()}
+    roofing = has_roofing_filters()
+    for code in WSPR_SETTINGS:
+        if code != "RF0" or roofing:
+            saved[code] = read_setting(code)
+    missing = [name for name, value in saved.items() if value is None]
+    if missing:
+        print(f"Could not read: {', '.join(missing)}")
+        return None
+    return saved
+
+def restore_band(saved: dict) -> bool:
+    """Put back what save_band() recorded. Call go_to_band() first."""
+    ok = write_frequency(saved["frequency"])
+    for code in WSPR_SETTINGS:
+        if code in saved:
+            ok = write_setting(code, saved[code]) and ok
+    return ok
+
+def wsprband(band: str) -> bool:
+    """Set one band up for WSPR. True only if every setting was confirmed."""
+    if band not in WSPR_BANDS:
+        print(f"No WSPR setup for band {band}")
+        return False
+    send_rig("W VS0; 0")        # VFO-A as primary
+    if not write_frequency(WSPR_BANDS[band][1]):
+        return False            # don't apply settings to the wrong band
+    roofing = has_roofing_filters()
+    ok = True
+    for code, (_, value) in WSPR_SETTINGS.items():
+        if code != "RF0" or roofing:
+            ok = write_setting(code, value) and ok
+    return ok
 
 def get_user_env_var(name: str, default: str | None = None):
     """
