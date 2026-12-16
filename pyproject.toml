@@ -10,7 +10,7 @@ requires-python = ">3.11"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["radiocontrol", "panwidget"]
+py-modules = ["radiocontrol", "panwidget", "suntimes", "grayline"]
 
 [project.scripts]
 p5 = "radiocontrol:p5"
@@ -34,6 +34,7 @@ setdebug = "radiocontrol:setdebug"
 unsetdebug = "radiocontrol:unsetdebug"
 ft = "radiocontrol:ft"
 panwidget = "panwidget:run"
+grayline = "grayline:run"
 t160c = "radiocontrol:t160c"
 t160s = "radiocontrol:t160s"
 t80c = "radiocontrol:t80c"

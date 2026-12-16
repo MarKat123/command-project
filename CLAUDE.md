@@ -24,8 +24,8 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Build `grayline` (feature 9); its toolbox is done. Next pieces: sunrise/sunset times, then the
-waiting/start/stop program, then WSJT-X. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Put the WSPR_Grayline settings file in place, then run `grayline test` on the real radio (feature 9),
+then a full window, then release v0.5.0. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -63,24 +63,17 @@ for seven weeks).
 7. **Route radio audio to the PC headphones.** Try Windows' "Listen to this device" on the rig's
    USB audio first; it may need no code.
 8. **Investigate a PC-to-PC audio channel** for operating remotely.
-9. **`grayline`: low-band WSPR at sunrise/sunset.** First of a set of programs separate from
-   `radiocontrol.py` that use it as a toolbox. Design discussed 2026-12-15, nothing built:
-   - Runs any time and waits. Window: one hour before to one hour after sunrise and sunset,
-     calculated offline from `LOCATION_VAR`. If already in the window, start at once. Keep the PC awake.
-   - Start: radio on, poll until it answers (give up if it never does), save each band's settings,
-     set up 80/40/30/20, read settings back, start WSJT-X in WSPR mode.
-   - End: close WSJT-X, restore settings, 5W, radio off.
-   - WSJT-X does the band hopping (option B), not our program. It already uses `rigctld`
-     (Hamlib NET rigctl); hopping is currently off there. Use a separate WSJT-X configuration.
-   - All four bands load on the low-band antenna; 20-10 normally uses a different one.
-   - **Receive-only by default; `grayline tx` to transmit.** 47 CFR 97.203(d) allows unattended
-     (automatic control) beacons only from 28.2 MHz up, so 80-20 needs a control operator at the
-     control point (97.109). Open: how to enforce this in WSJT-X.
-   - Power: use `power_on()`/`power_off()` (done, return True/False). One `\set_powerstat 1` is enough,
-     taking about 6-9s. The 12V supply must be on and USB connected, or nothing can wake the rig.
-   - Band setup: use `wsprband()` (done; attenuators and preamps off on all bands). Restore bands in
-     REVERSE order, because power is shared by all bands. Write the saved settings to a file
-     too, so they can be recovered if the program or PC dies mid-run.
+9. **`grayline`: low-band WSPR at sunrise/sunset.** Built 2026-12-16 (`src/grayline.py`, `src/suntimes.py`);
+   simulated tests pass, **not yet run on the real radio**. Usage is at the top of `grayline.py`.
+   - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
+   - Leaves the radio alone if it is already on, unless told `takeover`.
+   - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
+     when the operator is present: 47 CFR 97.203(d) allows unattended beacons only from 28.2 MHz up.
+   - Runs a separate copy of WSJT-X, `--rig-name WSPR_Grayline`, with its own settings file in
+     `%LOCALAPPDATA%\WSJT-X - WSPR_Grayline\`. Gray time there must be 120 (total minutes, not each side).
+     Its "Tune" boxes only transmit when Enable Tx is on.
+   - Restore bands in REVERSE order: power is shared by all bands.
+   - 80/40/30/20 all load on the low-band antenna; 20-10 normally uses a different one.
    - Still wanted: a WSPR plan with graphical output.
 
 ## Layout
@@ -89,8 +82,9 @@ for seven weeks).
   `ft` full tune, the `t<band>c`/`t<band>s` band/mode family driven by `BAND_PLAN` and
   `BAND_MAX_POWER`, `CapeCod`/`Charlotte`, `setdebug`/`unsetdebug`).
 - `src/panwidget.py`: standalone console widget for panadapter power (`SS04`).
+- `src/grayline.py`, `src/suntimes.py`: low-band WSPR program and its sunrise/sunset times.
 - `pyproject.toml`: version plus `[project.scripts]`. **Every new command needs an entry
-  here.** Keep the `[build-system]`/`[tool.setuptools]` tables (src layout, two modules).
+  here.** Keep the `[build-system]`/`[tool.setuptools]` tables (src layout; each new module must be added to `py-modules`).
 - `scripts/debug_entry.py`: VS Code launcher that calls one named function.
 - `docs/radiocontrol_ft_rewrite_spec.pdf`: spec for the v0.3.1 `ft()` rewrite.
 - `src/ClaudSocketHandling`: a gitignored scratch file from an old socket experiment. Not used.
