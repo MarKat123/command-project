@@ -1,4 +1,4 @@
-"""grayline: low-band WSPR around sunrise or sunset.
+r"""grayline: low-band WSPR around sunrise or sunset.
 
 Waits for the next window (one hour before to one hour after), turns the
 radio on, sets up 80/40/30/20 for WSPR, and runs WSJT-X. At the end it closes
@@ -10,10 +10,18 @@ one window, then exits.
                         station or controlling it remotely (47 CFR 97.109)
     grayline takeover   go ahead even if the radio is already on
     grayline test       start right now and run for 5 minutes, receive only
+    grayline hour       start right now and run for exactly one hour (30 WSPR
+                        periods), receive only
+    grayline hour tune  the same, but WSJT-X may send its short Tune carrier on
+                        each band change: click "Enable Tx" in WSJT-X once it
+                        starts. Needs Tx percentage 0 there; stops if anything
+                        longer than a Tune is sent. Be at the station or
+                        controlling it remotely (47 CFR 97.109)
     grayline times      just show the coming windows
     grayline restore    put settings back after a crash or power failure
 
 Words can be combined, e.g. "grayline tx takeover".
+Logs are in %LOCALAPPDATA%\WSJT-X - WSPR_Grayline\ (ALL_WSPR.TXT, WSPR_history.txt).
 Ctrl+C stops early and still puts everything back.
 """
 import ctypes
@@ -40,7 +48,12 @@ WSJTX_INI = (Path(os.environ.get("LOCALAPPDATA", "")) / f"WSJT-X - {WSJTX_NAME}"
 # matches our one hour each side. Outside it, it uses its Day and Night bands.
 GRAY_TIME_MINUTES = 120
 SAVED_FILE = Path(os.environ.get("LOCALAPPDATA", "")) / "radiocontrol" / "grayline_saved.json"
-WORDS = {"tx", "takeover", "test", "times", "restore"}
+WORDS = {"tx", "tune", "takeover", "test", "hour", "times", "restore"}
+# WSJT-X's band-hopping schedule rows, and the bands we expect ticked in them
+SCHEDULE_ROWS = {1: "Sunrise grayline", 2: "Day", 3: "Sunset grayline", 4: "Night", 5: "Tune"}
+WSJTX_BAND_ORDER = ["2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m", "20m",
+                    "17m", "15m", "12m", "10m", "6m", "4m", "2m"]
+LONGEST_TUNE_SECONDS = 30       # a Tune carrier is under 10s; a WSPR transmission is 110s
 POLL_SECONDS = 5
 
 
@@ -67,7 +80,31 @@ def wsjtx_running() -> bool:
     return "wsjtx.exe" in result.stdout.lower()
 
 
-def wsjtx_problem():
+def schedule_bands(lines, row: int) -> set:
+    r"""Bands ticked in one row of WSJT-X's band-hopping schedule. Each row is
+    stored as a Qt bit array, written with Qt's escapes, e.g.
+    phases\1\bands=@Variant(\0\0\0\r\0\0\0 \xd0\x1\0\0)"""
+    prefix = f"phases\\{row}\\bands=@Variant("
+    text = next((line[len(prefix):-1] for line in lines if line.startswith(prefix)), "")
+    data, i = bytearray(), 0
+    escapes = {"0": 0, "a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, "\\": 92, '"': 34}
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text):
+            if text[i + 1] == "x":
+                j = i + 2
+                while j < len(text) and j < i + 4 and text[j] in "0123456789abcdefABCDEF":
+                    j += 1
+                data.append(int(text[i + 2:j], 16)); i = j
+                continue
+            data.append(escapes.get(text[i + 1], ord(text[i + 1]))); i += 2
+            continue
+        data.append(ord(text[i]) & 0xFF); i += 1
+    bits = data[8:]                 # after the type (4 bytes) and bit count (4 bytes)
+    return {band for n, band in enumerate(WSJTX_BAND_ORDER)
+            if n // 8 < len(bits) and bits[n // 8] >> (n % 8) & 1}
+
+
+def wsjtx_problem(tune: bool = False):
     """Why WSJT-X can't be started for us, or None if it can."""
     if not WSJTX.exists():
         return f"WSJT-X was not found at {WSJTX}"
@@ -81,6 +118,16 @@ def wsjtx_problem():
                          (f"GrayLineDuration={GRAY_TIME_MINUTES}", f"Gray time of {GRAY_TIME_MINUTES} min")):
         if wanted not in lines:
             return f'The "{WSJTX_NAME}" copy of WSJT-X needs {name}. Start it with: wsjtx --rig-name {WSJTX_NAME}'
+    wanted = set(r.WSPR_BANDS)
+    for row in (1, 2, 3, 4, 5) if tune else (1, 2, 3, 4):
+        missing = wanted - schedule_bands(lines, row)
+        if missing:
+            return (f'In the "{WSJTX_NAME}" copy of WSJT-X, open Schedule and tick '
+                    f'{", ".join(sorted(missing, key=lambda b: -int(b[:-1])))} in the '
+                    f'"{SCHEDULE_ROWS[row]}" row')
+    if tune and "PctTx=0" not in lines:
+        return (f'For a Tune run, set Tx percentage to 0 in the "{WSJTX_NAME}" copy of WSJT-X, '
+                "so it sends Tune carriers but no WSPR transmissions")
     return None
 
 
@@ -145,9 +192,10 @@ def restore_bands(saved: dict) -> bool:
     return ok
 
 
-def watch(process, end: datetime, transmit: bool):
-    """Return when the window ends, or when something goes wrong."""
-    silent = 0
+def watch(process, end: datetime, transmit: str):
+    """Return when the run ends, or when something goes wrong. transmit is
+    "no", "tune" (short Tune carriers only) or "yes"."""
+    silent = sending = 0
     while datetime.now(timezone.utc) < end:
         if process.poll() is not None:
             log("WSJT-X was closed")
@@ -160,19 +208,26 @@ def watch(process, end: datetime, transmit: bool):
                 return
         else:
             silent = 0
-            if not transmit and not status.startswith("TX0"):
+            sending = 0 if status.startswith("TX0") else sending + 1
+            if transmit == "no" and sending:
                 log('TRANSMITTING in receive-only mode -- stopping. Turn off "Enable Tx" in WSJT-X')
                 return
+            if transmit == "tune" and sending * POLL_SECONDS > LONGEST_TUNE_SECONDS:
+                log("Transmitted for longer than a Tune -- stopping. Check Tx percentage is 0 in WSJT-X")
+                return
         time.sleep(POLL_SECONDS)
-    log("End of the window")
+    log("End of the run")
 
 
-def operate(end: datetime, transmit: bool, takeover: bool) -> int:
+def operate(end, transmit: str, takeover: bool, minutes: int = 0) -> int:
+    """Run one session. With minutes, it lasts that long from the first full
+    WSPR period after WSJT-X starts (WSPR periods begin on even minutes);
+    otherwise it ends at end."""
     if r.is_rig_on() and not takeover:
         log('The radio is already on, so someone may be using it. Nothing done. '
             'Use "grayline takeover" to go ahead anyway')
         return 1
-    problem = wsjtx_problem()
+    problem = wsjtx_problem(transmit == "tune")
     if problem:
         log(problem)
         return 1
@@ -183,9 +238,17 @@ def operate(end: datetime, transmit: bool, takeover: bool) -> int:
     saved, process, started = {"start": None, "bands": {}}, None, False
     try:
         if set_up_bands(saved):
-            log(f"Starting WSJT-X ({'transmit allowed' if transmit else 'receive only'}) until {local(end)}")
             process = subprocess.Popen([str(WSJTX), "--rig-name", WSJTX_NAME])
             started = True
+            if minutes:
+                # the next even minute at least 20s away, giving WSJT-X time to start
+                first = (datetime.now(timezone.utc) + timedelta(seconds=20)).replace(second=0, microsecond=0)
+                first += timedelta(minutes=2 - first.minute % 2)
+                end = first + timedelta(minutes=minutes, seconds=10)
+                log(f"First full WSPR period starts {first.astimezone():%H:%M:%S}")
+            mode = {"no": "receive only", "tune": 'Tune carriers allowed -- click "Enable Tx" now',
+                    "yes": "transmit allowed"}[transmit]
+            log(f"WSJT-X started ({mode}); running until {end.astimezone():%H:%M:%S}")
             watch(process, end, transmit)
     except KeyboardInterrupt:
         log("Stopped by Ctrl+C")
@@ -212,7 +275,8 @@ def restore_after_crash() -> int:
 
 def run() -> int:
     words = {w.lower() for w in sys.argv[1:]}
-    if words - WORDS or {"test", "tx"} <= words:
+    if (words - WORDS or {"test", "hour"} <= words or {"tx", "tune"} <= words
+            or ("tune" in words and not words & {"test", "hour"})):
         print(__doc__)
         return 2
     if "restore" in words:
@@ -231,13 +295,19 @@ def run() -> int:
     if SAVED_FILE.exists():
         log('The last run did not finish cleanly. Run "grayline restore" first')
         return 1
-    problem = wsjtx_problem()       # find out now, not at 5 in the morning
+    transmit = "tune" if "tune" in words else "yes" if "tx" in words else "no"
+    problem = wsjtx_problem(transmit == "tune")     # find out now, not at 5 in the morning
     if problem:
         log(problem)
         return 1
 
-    if "test" in words:
-        return operate(datetime.now(timezone.utc) + timedelta(minutes=5), False, "takeover" in words)
+    if words & {"test", "hour"}:
+        minutes = 60 if "hour" in words else 5
+        keep_awake(True)
+        try:
+            return operate(None, transmit, "takeover" in words, minutes)
+        finally:
+            keep_awake(False)
 
     name, start, event, end = suntimes.next_windows(datetime.now(timezone.utc), grid)[0]
     log(f"{location}: {name} is {local(event)}; window {local(start)} to {local(end)}")
@@ -247,7 +317,7 @@ def run() -> int:
             log("Waiting. Ctrl+C to cancel")
         while datetime.now(timezone.utc) < start:
             time.sleep(min(30, max(0.1, (start - datetime.now(timezone.utc)).total_seconds())))
-        return operate(end, "tx" in words, "takeover" in words)
+        return operate(end, transmit, "takeover" in words)
     except KeyboardInterrupt:
         log("Cancelled")
         return 1

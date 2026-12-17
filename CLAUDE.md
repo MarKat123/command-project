@@ -79,6 +79,13 @@ for seven weeks).
      noise below the receiver's own floor and then SNR would suffer. That earlier evening's run
      (23:38-00:02 UTC) decoded only on 20m; cause unknown.
    - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
+   - **Night experiment (planned):** `grayline hour tune` (Tune on each band change; click Enable Tx; needs
+     Tx percentage 0) then `grayline hour` (no tuning; tuner left set for 80m), each exactly 30 WSPR periods,
+     starting around 9 PM local. Compare per-band decodes and SNR of stations heard in both, from
+     `%LOCALAPPDATA%\WSJT-X - WSPR_Grayline\ALL_WSPR.TXT`. Purpose: does skipping tuning cost SNR on
+     30m/20m (a hint of that on 2026-12-17)? If so, try AMP1 on those bands.
+   - Checks before starting: WSPR mode, hopping on, Gray time 120, all four bands ticked in the
+     Sunrise/Day/Sunset/Night schedule rows (and Tune row + Tx percentage 0 for `tune`).
    - Leaves the radio alone if it is already on, unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
      when the operator is present: 47 CFR 97.203(d) allows unattended beacons only from 28.2 MHz up.
