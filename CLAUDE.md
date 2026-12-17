@@ -73,8 +73,11 @@ for seven weeks).
    - **Antenna tuner: not a problem on receive.** It needs a carrier to switch bands and can't be bypassed, but an
      operator A/B test 2026-12-17 (everyday WSJT-X, hopping 80/40/30/20) found 24 decodes with it tuned
      (01:16-01:38 UTC) vs 25 without (01:40-02:04), with common stations within 2-3 dB. So receive-only
-     hopping needs no tuning. That earlier evening's run (23:38-00:02 UTC) decoded only on 20m; cause unknown.
-     WSJT-X's Tune only runs with Enable Tx on.
+     hopping needs no tuning. The "with" run used WSJT-X's Tune on band change (Enable Tx on, Tx percentage
+     0: Tune carriers only, no WSPR transmissions, which also means operator present). Tuning changed the
+     signal amplitude, not the SNR. Caveat: on quiet bands with preamps off, mismatch loss could push band
+     noise below the receiver's own floor and then SNR would suffer. That earlier evening's run
+     (23:38-00:02 UTC) decoded only on 20m; cause unknown.
    - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
    - Leaves the radio alone if it is already on, unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
