@@ -70,9 +70,11 @@ for seven weeks).
      decoded through the same sound device 40 min earlier. So suspect the audio: first AGC off, then
      preamps off (IPO). To run this WSJT-X copy by hand:
      `C:\WSJT\wsjtx\bin\wsjtx.exe --rig-name WSPR_Grayline` (it does not set the rig's mode or filters).
-   - **Open: antenna tuner.** It needs a carrier (up to 10s) on every band change and can't be bypassed, so
-     receive-only hopping leaves it matched to the last band transmitted on. WSJT-X's Tune only runs with
-     Enable Tx on, and may be too short. Fallback idea: one pre-tuned band per run.
+   - **Antenna tuner: not a problem on receive.** It needs a carrier to switch bands and can't be bypassed, but an
+     operator A/B test 2026-12-17 (everyday WSJT-X, hopping 80/40/30/20) found 24 decodes with it tuned
+     (01:16-01:38 UTC) vs 25 without (01:40-02:04), with common stations within 2-3 dB. So receive-only
+     hopping needs no tuning. That earlier evening's run (23:38-00:02 UTC) decoded only on 20m; cause unknown.
+     WSJT-X's Tune only runs with Enable Tx on.
    - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
    - Leaves the radio alone if it is already on, unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
