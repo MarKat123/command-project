@@ -104,31 +104,50 @@ def schedule_bands(lines, row: int) -> set:
             if n // 8 < len(bits) and bits[n // 8] >> (n % 8) & 1}
 
 
-def wsjtx_problem(tune: bool = False):
-    """Why WSJT-X can't be started for us, or None if it can."""
+def wsjtx_problems(tune: bool = False) -> list:
+    """Everything that stops WSJT-X being started for us (empty if nothing
+    does), so they can all be fixed in one go."""
+    problems = []
     if not WSJTX.exists():
-        return f"WSJT-X was not found at {WSJTX}"
+        problems.append(f"WSJT-X was not found at {WSJTX}")
     if wsjtx_running():
-        return "WSJT-X is already running -- close it first"
+        problems.append("WSJT-X is already running -- close it first (it saves its settings on closing)")
     try:
         lines = WSJTX_INI.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return f"Could not read {WSJTX_INI}"
+        return problems + [f"Could not read {WSJTX_INI}"]
     for wanted, name in (("Mode=WSPR", "WSPR mode"), ("BandHopping=true", "band hopping on"),
                          (f"GrayLineDuration={GRAY_TIME_MINUTES}", f"Gray time of {GRAY_TIME_MINUTES} min")):
         if wanted not in lines:
-            return f'The "{WSJTX_NAME}" copy of WSJT-X needs {name}. Start it with: wsjtx --rig-name {WSJTX_NAME}'
+            problems.append(f"Needs {name}")
     wanted = set(r.WSPR_BANDS)
     for row in (1, 2, 3, 4, 5) if tune else (1, 2, 3, 4):
         missing = wanted - schedule_bands(lines, row)
         if missing:
-            return (f'In the "{WSJTX_NAME}" copy of WSJT-X, open Schedule and tick '
-                    f'{", ".join(sorted(missing, key=lambda b: -int(b[:-1])))} in the '
-                    f'"{SCHEDULE_ROWS[row]}" row')
+            problems.append(f'Schedule: tick {", ".join(sorted(missing, key=lambda b: -int(b[:-1])))} '
+                            f'in the "{SCHEDULE_ROWS[row]}" row')
     if tune and "PctTx=0" not in lines:
-        return (f'For a Tune run, set Tx percentage to 0 in the "{WSJTX_NAME}" copy of WSJT-X, '
-                "so it sends Tune carriers but no WSPR transmissions")
-    return None
+        problems.append("Set Tx percentage to 0, so it sends Tune carriers but no WSPR transmissions")
+    return problems
+
+
+def report(problems: list) -> bool:
+    """Log every problem at once; True if there were any."""
+    if problems:
+        log("Can't start yet. Fix all of these, then try again:")
+        for p in problems:
+            print(f"    - {p}")
+        if any(not p.startswith("The radio") for p in problems):
+            print(f'  WSJT-X settings: start it with  {WSJTX} --rig-name {WSJTX_NAME}'
+              "  and close it afterward so it saves them.")
+    return bool(problems)
+
+
+def radio_on_problem(takeover: bool) -> list:
+    if r.is_rig_on() and not takeover:
+        return ['The radio is already on, so someone may be using it. Turn it off with "rigoff", '
+                'or add "takeover" to use it as it is']
+    return []
 
 
 def close_wsjtx(process):
@@ -223,13 +242,7 @@ def operate(end, transmit: str, takeover: bool, minutes: int = 0) -> int:
     """Run one session. With minutes, it lasts that long from the first full
     WSPR period after WSJT-X starts (WSPR periods begin on even minutes);
     otherwise it ends at end."""
-    if r.is_rig_on() and not takeover:
-        log('The radio is already on, so someone may be using it. Nothing done. '
-            'Use "grayline takeover" to go ahead anyway')
-        return 1
-    problem = wsjtx_problem(transmit == "tune")
-    if problem:
-        log(problem)
+    if report(radio_on_problem(takeover) + wsjtx_problems(transmit == "tune")):
         return 1
     log("Turning the radio on")
     if not r.power_on():
@@ -296,12 +309,13 @@ def run() -> int:
         log('The last run did not finish cleanly. Run "grayline restore" first')
         return 1
     transmit = "tune" if "tune" in words else "yes" if "tx" in words else "no"
-    problem = wsjtx_problem(transmit == "tune")     # find out now, not at 5 in the morning
-    if problem:
-        log(problem)
+    immediate = bool(words & {"test", "hour"})
+    # find out now, not at 5 in the morning; the radio only matters if starting now
+    if report((radio_on_problem("takeover" in words) if immediate else [])
+              + wsjtx_problems(transmit == "tune")):
         return 1
 
-    if words & {"test", "hour"}:
+    if immediate:
         minutes = 60 if "hour" in words else 5
         keep_awake(True)
         try:

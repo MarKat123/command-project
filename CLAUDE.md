@@ -9,14 +9,15 @@ weeks or months at a time, so **re-orient before diving in**.
 precedence, debugging, the RigctlDaemon task, and the full version history. This file is
 the short version plus where things stand right now.
 
-## Where things stand (updated 2026-12-16)
+## Where things stand (updated 2026-12-18)
 
 - **Released version: v0.4.2** (2026-12-16), on `main`. Tested on the FTDX10: `rigon`/`rigoff`, the
   `Scott`/`NoScott` rework, the 300Hz roofing filter, and `getfrequency()` with the rig off.
   Details are in the README History.
 - **On `Development`, unreleased:** the WSPR toolbox for `grayline`: `wsprband()`, `go_to_band()`,
   `save_band()`, `restore_band()`. Tested on the FTDX10 2026-12-16: 80/40/30/20 set up, confirmed and
-  restored exactly. `getmode()` no longer reads a `rigctld` error as a mode.
+  restored exactly. `getmode()` no longer reads a `rigctld` error as a mode. Plus `grayline` itself
+  (feature 9), including `grayline hour [tune]`, used for the 2026-12-18 night experiment.
 - **Python setup is healthy:** all commands run from pipx only, and `.venv` is on Python 3.14.
 - **Open item:** the `BAND_PLAN` default frequencies in `radiocontrol.py` are reasonable
   picks but have never been checked against the operator's preferences (see the comment
@@ -24,8 +25,9 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Find out why WSJT-X decoded nothing during `grayline test` (see feature 9); the operator is experimenting
-with FT8 and WSPR by hand. Then run a full window and release v0.5.0. Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Run one full window with plain `grayline` (unattended, receive-only, no tuning: the 2026-12-18 night
+experiment showed tuning makes no measurable difference; see feature 9). If it decodes, release v0.5.0.
+Band-hop (feature 1) and aliases (feature 2) are also ready to build.
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -66,9 +68,8 @@ for seven weeks).
 9. **`grayline`: low-band WSPR at sunrise/sunset.** Built 2026-12-16 (`src/grayline.py`, `src/suntimes.py`);
    usage is at the top of `grayline.py`. `grayline test` on the real radio 2026-12-16: setup, hopping,
    restore and power-off all worked, but **WSJT-X decoded nothing** on 20m or 80m.
-   - **Open: no decodes.** Signals were visible on the rig's panadapter but not in WSJT-X, and FT8 had
-     decoded through the same sound device 40 min earlier. So suspect the audio: first AGC off, then
-     preamps off (IPO). To run this WSJT-X copy by hand:
+   - **Resolved: no decodes.** That test was just too short (2 periods). The night runs of 2026-12-17/18
+     through the same WSJT-X copy and `wsprband` settings decoded 120 spots in 2 hours. To run this copy by hand:
      `C:\WSJT\wsjtx\bin\wsjtx.exe --rig-name WSPR_Grayline` (it does not set the rig's mode or filters).
    - **Antenna tuner: not a problem on receive.** It needs a carrier to switch bands and can't be bypassed, but an
      operator A/B test 2026-12-17 (everyday WSJT-X, hopping 80/40/30/20) found 24 decodes with it tuned
@@ -79,13 +80,17 @@ for seven weeks).
      noise below the receiver's own floor and then SNR would suffer. That earlier evening's run
      (23:38-00:02 UTC) decoded only on 20m; cause unknown.
    - Handles one window (1h each side of sunrise or sunset), then shuts everything down and exits.
-   - **Night experiment (planned):** `grayline hour tune` (Tune on each band change; click Enable Tx; needs
-     Tx percentage 0) then `grayline hour` (no tuning; tuner left set for 80m), each exactly 30 WSPR periods,
-     starting around 9 PM local. Compare per-band decodes and SNR of stations heard in both, from
-     `%LOCALAPPDATA%\WSJT-X - WSPR_Grayline\ALL_WSPR.TXT`. Purpose: does skipping tuning cost SNR on
-     30m/20m (a hint of that on 2026-12-17)? If so, try AMP1 on those bands.
-   - Checks before starting: WSPR mode, hopping on, Gray time 120, all four bands ticked in the
-     Sunrise/Day/Sunset/Night schedule rows (and Tune row + Tx percentage 0 for `tune`).
+   - **Night experiment, done 2026-12-18 UTC:** `grayline hour tune` 02:08-03:06 (Tune on each band change)
+     then `grayline hour` 03:10-04:08 (no tuning; tuner left on 80m), 30 periods each. Result: **skipping
+     tuning costs nothing measurable, so no AMP1.** Decodes per period tuned/untuned: 80m 3.1/2.9,
+     40m 3.6/3.5, 30m 1.0/0.9, 20m 0.0/0.6. Median SNR change for stations heard in both hours: 80m -1 dB
+     (8 stations), 40m 0 dB (5). 80m was matched in both hours, so it is the control: its -1 dB (and one
+     steady station moving 5 dB) is band drift. 30m/20m had no common stations; their rates point away
+     from the tuner. Caveats: one night, tuned hour always first; the logs can't show whether Tune fired.
+     To be sure, repeat with the untuned hour first.
+   - Checks before starting, all reported at once: WSPR mode, hopping on, Gray time 120, all four bands
+     ticked in the Sunrise/Day/Sunset/Night schedule rows (and Tune row + Tx percentage 0 for `tune`);
+     for `test`/`hour`, also that the radio is off (or `takeover`). WSJT-X saves settings only on closing.
    - Leaves the radio alone if it is already on, unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
      when the operator is present: 47 CFR 97.203(d) allows unattended beacons only from 28.2 MHz up.
