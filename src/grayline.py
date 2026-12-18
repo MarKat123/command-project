@@ -3,7 +3,8 @@ r"""grayline: low-band WSPR around sunrise or sunset.
 Waits for the next window (one hour before to one hour after), turns the
 radio on, sets up 80/40/30/20 for WSPR, and runs WSJT-X. At the end it closes
 WSJT-X, puts the radio's settings back, and turns the radio off. It handles
-one window, then exits.
+one window, then exits. You can use the radio while it waits; when the window
+opens it waits up to 15 minutes for you to turn the radio off and close WSJT-X.
 
     grayline            receive only; stops if the radio ever transmits
     grayline tx         transmitting allowed -- only while you are at the
@@ -55,6 +56,8 @@ WSJTX_BAND_ORDER = ["2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m",
                     "17m", "15m", "12m", "10m", "6m", "4m", "2m"]
 LONGEST_TUNE_SECONDS = 30       # a Tune carrier is under 10s; a WSPR transmission is 110s
 POLL_SECONDS = 5
+GRACE_MINUTES = 15              # at a window's start, how long to wait for a busy radio/WSJT-X
+RECHECK_SECONDS = 30
 
 
 def log(message: str):
@@ -104,13 +107,14 @@ def schedule_bands(lines, row: int) -> set:
             if n // 8 < len(bits) and bits[n // 8] >> (n % 8) & 1}
 
 
-def wsjtx_problems(tune: bool = False) -> list:
+def wsjtx_problems(tune: bool = False, check_running: bool = True) -> list:
     """Everything that stops WSJT-X being started for us (empty if nothing
-    does), so they can all be fixed in one go."""
+    does), so they can all be fixed in one go. check_running=False skips
+    "is a WSJT-X open?", for when the start is hours away."""
     problems = []
     if not WSJTX.exists():
         problems.append(f"WSJT-X was not found at {WSJTX}")
-    if wsjtx_running():
+    if check_running and wsjtx_running():
         problems.append("WSJT-X is already running -- close it first (it saves its settings on closing)")
     try:
         lines = WSJTX_INI.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -131,13 +135,13 @@ def wsjtx_problems(tune: bool = False) -> list:
     return problems
 
 
-def report(problems: list) -> bool:
+def report(problems: list, waiting: bool = False) -> bool:
     """Log every problem at once; True if there were any."""
     if problems:
-        log("Can't start yet. Fix all of these, then try again:")
+        log("Can't start yet. Fix all of these" + (":" if waiting else ", then try again:"))
         for p in problems:
             print(f"    - {p}")
-        if any(not p.startswith("The radio") for p in problems):
+        if any(not p.startswith(("The radio", "WSJT-X is already running")) for p in problems):
             print(f'  WSJT-X settings: start it with  {WSJTX} --rig-name {WSJTX_NAME}'
               "  and close it afterward so it saves them.")
     return bool(problems)
@@ -274,6 +278,29 @@ def operate(end, transmit: str, takeover: bool, minutes: int = 0) -> int:
     return 0 if started and restored and off else 1
 
 
+def wait_until_free(tune: bool, takeover: bool, end: datetime) -> bool:
+    """At the start of a window, give the operator up to GRACE_MINUTES to turn
+    the radio off and close WSJT-X (or fix settings) rather than giving up on
+    the whole window. Reports again only when the list of problems changes."""
+    give_up = min(datetime.now(timezone.utc) + timedelta(minutes=GRACE_MINUTES), end)
+    shown = None
+    while True:
+        problems = radio_on_problem(takeover) + wsjtx_problems(tune)
+        if not problems:
+            if shown is not None:
+                log("All clear -- starting")
+            return True
+        if datetime.now(timezone.utc) >= give_up:
+            log(f"Still not clear after {GRACE_MINUTES} minutes -- skipping this window")
+            return False
+        if problems != shown:
+            report(problems, waiting=True)
+            log(f"The window has opened. Will start as soon as these are fixed; "
+                f"giving up at {local(give_up)}")
+            shown = problems
+        time.sleep(RECHECK_SECONDS)
+
+
 def restore_after_crash() -> int:
     if not SAVED_FILE.exists():
         log("Nothing to restore")
@@ -310,9 +337,11 @@ def run() -> int:
         return 1
     transmit = "tune" if "tune" in words else "yes" if "tx" in words else "no"
     immediate = bool(words & {"test", "hour"})
-    # find out now, not at 5 in the morning; the radio only matters if starting now
+    # find out about settings now, not at 5 in the morning. Whether the radio is on
+    # or a WSJT-X is open only matters when starting now: you may be operating
+    # until the window opens.
     if report((radio_on_problem("takeover" in words) if immediate else [])
-              + wsjtx_problems(transmit == "tune")):
+              + wsjtx_problems(transmit == "tune", check_running=immediate)):
         return 1
 
     if immediate:
@@ -328,9 +357,12 @@ def run() -> int:
     keep_awake(True)
     try:
         if datetime.now(timezone.utc) < start:
-            log("Waiting. Ctrl+C to cancel")
+            log(f"Waiting. You can use the radio until then: turn it off (rigoff) and close "
+                f"WSJT-X by {local(start)}. Ctrl+C to cancel")
         while datetime.now(timezone.utc) < start:
             time.sleep(min(30, max(0.1, (start - datetime.now(timezone.utc)).total_seconds())))
+        if not wait_until_free(transmit == "tune", "takeover" in words, end):
+            return 1
         return operate(end, transmit, "takeover" in words)
     except KeyboardInterrupt:
         log("Cancelled")

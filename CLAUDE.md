@@ -90,8 +90,12 @@ for seven weeks).
      To be sure, repeat with the untuned hour first.
    - Checks before starting, all reported at once: WSPR mode, hopping on, Gray time 120, all four bands
      ticked in the Sunrise/Day/Sunset/Night schedule rows (and Tune row + Tx percentage 0 for `tune`);
-     for `test`/`hour`, also that the radio is off (or `takeover`). WSJT-X saves settings only on closing.
-   - Leaves the radio alone if it is already on, unless told `takeover`.
+     for `test`/`hour`, also that the radio is off (or `takeover`) and no WSJT-X is open. WSJT-X saves
+     settings only on closing.
+   - Window runs: the operator can use the radio and any WSJT-X while `grayline` waits. When the window
+     opens it waits up to 15 min (`GRACE_MINUTES`) for the radio to be off and WSJT-X closed, then skips
+     the window.
+   - Leaves the radio alone if it is already on (after the 15-min grace for window runs), unless told `takeover`.
    - Receive-only by default, enforced by polling the rig's TX status every 5s. `grayline tx` is for
      when the operator is present: 47 CFR 97.203(d) allows unattended beacons only from 28.2 MHz up.
    - Runs a separate copy of WSJT-X, `--rig-name WSPR_Grayline`, with its own settings file in
