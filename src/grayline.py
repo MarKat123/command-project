@@ -18,6 +18,9 @@ opens it waits up to 15 minutes for you to turn the radio off and close WSJT-X.
                         starts. Needs Tx percentage 0 there; stops if anything
                         longer than a Tune is sent. Be at the station or
                         controlling it remotely (47 CFR 97.109)
+    grayline midnight   wait for local midnight and run exactly one hour (30
+                        WSPR periods), receive only. Started between 00:00
+                        and 01:00, it runs from then until 01:00
     grayline times      just show the coming windows
     grayline restore    put settings back after a crash or power failure
 
@@ -49,7 +52,7 @@ WSJTX_INI = (Path(os.environ.get("LOCALAPPDATA", "")) / f"WSJT-X - {WSJTX_NAME}"
 # matches our one hour each side. Outside it, it uses its Day and Night bands.
 GRAY_TIME_MINUTES = 120
 SAVED_FILE = Path(os.environ.get("LOCALAPPDATA", "")) / "radiocontrol" / "grayline_saved.json"
-WORDS = {"tx", "tune", "takeover", "test", "hour", "times", "restore"}
+WORDS = {"tx", "tune", "takeover", "test", "hour", "midnight", "times", "restore"}
 # WSJT-X's band-hopping schedule rows, and the bands we expect ticked in them
 SCHEDULE_ROWS = {1: "Sunrise grayline", 2: "Day", 3: "Sunset grayline", 4: "Night", 5: "Tune"}
 WSJTX_BAND_ORDER = ["2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m", "20m",
@@ -315,8 +318,8 @@ def restore_after_crash() -> int:
 
 def run() -> int:
     words = {w.lower() for w in sys.argv[1:]}
-    if (words - WORDS or {"test", "hour"} <= words or {"tx", "tune"} <= words
-            or ("tune" in words and not words & {"test", "hour"})):
+    if (words - WORDS or len(words & {"test", "hour", "midnight"}) > 1 or {"tx", "tune"} <= words
+            or ("tune" in words and not words & {"test", "hour", "midnight"})):
         print(__doc__)
         return 2
     if "restore" in words:
@@ -352,8 +355,22 @@ def run() -> int:
         finally:
             keep_awake(False)
 
-    name, start, event, end = suntimes.next_windows(datetime.now(timezone.utc), grid)[0]
-    log(f"{location}: {name} is {local(event)}; window {local(start)} to {local(end)}")
+    minutes = 0
+    if "midnight" in words:
+        # 30 WSPR periods from local midnight. Set up 2 minutes early so WSJT-X
+        # is listening for the 00:00 period. Started between 00:00 and 01:00,
+        # it runs from now until 01:00.
+        now = datetime.now().astimezone()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        if now >= midnight + timedelta(hours=1):
+            midnight += timedelta(days=1)
+        start = (midnight - timedelta(minutes=2)).astimezone(timezone.utc)
+        end = (midnight + timedelta(hours=1, seconds=10)).astimezone(timezone.utc)
+        minutes = 60 if datetime.now(timezone.utc) < start else 0
+        log(f"Midnight run: {local(midnight)} to {local(end - timedelta(seconds=10))}")
+    else:
+        name, start, event, end = suntimes.next_windows(datetime.now(timezone.utc), grid)[0]
+        log(f"{location}: {name} is {local(event)}; window {local(start)} to {local(end)}")
     keep_awake(True)
     try:
         if datetime.now(timezone.utc) < start:
@@ -363,7 +380,7 @@ def run() -> int:
             time.sleep(min(30, max(0.1, (start - datetime.now(timezone.utc)).total_seconds())))
         if not wait_until_free(transmit == "tune", "takeover" in words, end):
             return 1
-        return operate(end, transmit, "takeover" in words)
+        return operate(end, transmit, "takeover" in words, minutes)
     except KeyboardInterrupt:
         log("Cancelled")
         return 1

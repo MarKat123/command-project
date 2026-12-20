@@ -25,9 +25,8 @@ the short version plus where things stand right now.
 
 ### Next step
 
-Run one full window with plain `grayline` (unattended, receive-only, no tuning: the 2026-12-18 night
-experiment showed tuning makes no measurable difference; see feature 9). If it decodes, release v0.5.0.
-Band-hop (feature 1) and aliases (feature 2) are also ready to build.
+Try band-hop and the aliases on the rig (features 1 and 2: built, simulated only): CW↔SSB hops, then
+check keyer, VFO-B mode and power. Then release v0.5.0 (grayline has run three full windows; see feature 9).
 New work starts on `Development`. Before merging to `main`, check `gh pr list`: an old PR from `Development` may already be open (PR #4 sat open
 for seven weeks).
 
@@ -49,7 +48,8 @@ for seven weeks).
    The old return path is skipped. Plain Enter behaves as today; unrecognized input gets the
    prompt again. Done as a loop in `tuneBand()`, not nested calls, so nothing builds up however
    many times you hop. Needs live testing of the abandoned exit path: VFOB mode, keyer state,
-   CW↔SSB hops.
+   CW↔SSB hops. **Built 2026-12-18 with feature 2; 42 simulated tests pass; not yet tried on the rig.**
+   Prompt wording unchanged on purpose. Ctrl+C at the prompt still just bails (operator's choice).
 2. **Frequency-style band aliases.** `t7`→40m, `t14`→20m, `t18`→17m, `t21`→15m,
    `t25`→12m, `t28`→10m, each with `c` and `s` forms (12 new commands). On purpose, there are
    **no** aliases for 160m, 80m or 30m, so `t10c` always means 10 meters. Aliases live in one
@@ -103,6 +103,17 @@ for seven weeks).
      Its "Tune" boxes only transmit when Enable Tx is on.
    - Restore bands in REVERSE order: power is shared by all bands.
    - 80/40/30/20 all load on the low-band antenna; 20-10 normally uses a different one.
+   - **First full windows (receive-only):** sunsets 2026-12-18 and -19, sunrise 2026-12-20 (tuner set for
+     40m that morning; unknown for the evenings). Saturday sunrise was lost: the USB link to the rig dropped
+     at 07:44 and the program hung. Not yet investigated: `watch()` should stop after 30s of no answer.
+     Findings (small samples, 2-6 periods per band per 20 min): no band peaks right at sunset/sunrise; bands
+     change over instead. Best km/W near the events: 20m (both sunsets; also a 200 mW England spot right at
+     sunrise). 40m has the volume; after sunset its median distance doubles (570 to 1,160 km); at sunrise
+     its decodes jump ~60% but come from closer in. 80m is best before sunrise and fades after; 30m picks
+     up after sunrise. Operator's reading: 20m around sunset, 40m around sunrise; 30m is underused.
+   - `grayline midnight`: 30 periods from local midnight (sets up at 23:58). Uses the Night schedule row.
+   - Open question: shorten windows to ±30 min? The data says the useful changes run to ±60, so not yet.
+     Changing it means changing `margin` in `suntimes.next_windows` AND Gray time in that WSJT-X copy.
    - Still wanted: a WSPR plan with graphical output.
 
 ## Layout
