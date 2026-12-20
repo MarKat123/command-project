@@ -102,9 +102,14 @@ for seven weeks).
      `%LOCALAPPDATA%\WSJT-X - WSPR_Grayline\`. Gray time there must be 120 (total minutes, not each side).
      Its "Tune" boxes only transmit when Enable Tx is on.
    - Restore bands in REVERSE order: power is shared by all bands.
-   - 80/40/30/20 all load on the low-band antenna; 20-10 normally uses a different one.
-   - **First full windows (receive-only):** sunsets 2026-12-18 and -19, sunrise 2026-12-20 (tuner set for
-     40m that morning; unknown for the evenings). Saturday sunrise was lost: the USB link to the rig dropped
+   - 80/40/30/20 all load on the low-band antenna (80m, 40m and random-length dipole elements on one feed);
+     20-10 normally uses a different one.
+   - **First full windows (receive-only):** sunsets 2026-12-18 and -19, sunrise 2026-12-20. Tuner: 40m on
+     the sunrise run (VNA-checked). Evenings believed 80m (Fri) and 40m (Sat), but uncertain: stations heard
+     both evenings show no tuner signature (Sat - Fri median SNR: 40m 0 dB over 33 stations, 80m +2.5,
+     and the reference bands 30m/20m about +3). So either the setting didn't change or it doesn't matter on
+     receive. Curiosity only; VNA-check before a run if it ever matters. All runs used the same antenna:
+     80m, 40m and random-length dipole elements sharing one feed point. Saturday sunrise was lost: the USB link to the rig dropped
      at 07:44 and the program hung. Not yet investigated: `watch()` should stop after 30s of no answer.
      Findings (small samples, 2-6 periods per band per 20 min): no band peaks right at sunset/sunrise; bands
      change over instead. Best km/W near the events: 20m (both sunsets; also a 200 mW England spot right at
