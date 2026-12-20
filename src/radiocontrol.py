@@ -103,6 +103,27 @@ BAND_MAX_POWER = {
     "10m":  100,
 }
 
+# Frequency-style names for the t<band>c/t<band>s commands: t7c is t40c,
+# t25s is t12s, and so on. On purpose there are none for 160m, 80m or 30m
+# (t10c must always mean 10 meters). The commands are generated from this
+# table (see below the t<band> commands), but each one still needs its own
+# [project.scripts] line in pyproject.toml.
+BAND_ALIASES = {"7": "40m", "14": "20m", "18": "17m", "21": "15m", "25": "12m", "28": "10m"}
+
+
+def parse_band_command(text: str):
+    """("40m", "ssb") for a band command such as "t40s" or "t7s", else None.
+    Only commands that exist count: t30s is not one (30m has no SSB)."""
+    text = text.strip().lower()
+    if len(text) < 3 or text[0] != "t" or text[-1] not in "cs" or not text[1:-1].isdigit():
+        return None
+    number = text[1:-1]
+    band = BAND_ALIASES.get(number) or (f"{number}m" if f"{number}m" in BAND_PLAN else None)
+    mode = "cw" if text[-1] == "c" else "ssb"
+    if band is None or mode not in BAND_PLAN[band]:
+        return None
+    return band, mode
+
 """
 Following are the backbone commands for radio control
 get_socket_handle() - returns the socket handle, opening it if not already open
@@ -566,27 +587,37 @@ def tuneBand(band: str, mode: str):
     as its "original" state, so declining to key the paddle and just
     pressing Enter leaves the rig exactly on the band/mode/power just
     selected -- actually tuning the antenna is still an operator choice
-    (paddle down or not), not automatic."""
-    if checkdebug():
-        print(f"\ntuneBand band={band} mode={mode} detected\n")
+    (paddle down or not), not automatic.
 
-    if mode not in ("cw", "ssb"):
-        print(f"Unknown mode: {mode}")
-        return None
+    Band-hop: typing another band command (t20c, t7s, ...) at the tune
+    prompt abandons this tune and goes round the loop with the new band.
+    ft()'s return path is skipped on purpose: the next pass sets frequency,
+    mode, VFO-B and power before its own tune records them, so nothing from
+    the abandoned band is left to undo. A loop, not nested calls, so nothing
+    builds up however many times you hop."""
+    while True:
+        if checkdebug():
+            print(f"\ntuneBand band={band} mode={mode} detected\n")
 
-    setBandModeFrequency(band, mode)
-
-    if mode == "cw":
-        modechar = setCW()
-    else:
-        modechar = setSSB(band)
-        if modechar is None:
+        if mode not in ("cw", "ssb"):
+            print(f"Unknown mode: {mode}")
             return None
 
-    send_rig("W AB; 0")         # Set VFOB to VFOA value
-    pmax()                       # Cap power for this band before tuning
-    ft()
-    return 1
+        setBandModeFrequency(band, mode)
+
+        if mode == "cw":
+            modechar = setCW()
+        else:
+            modechar = setSSB(band)
+            if modechar is None:
+                return None
+
+        send_rig("W AB; 0")         # Set VFOB to VFOA value
+        pmax()                       # Cap power for this band before tuning
+        hop = fullTune()
+        if not isinstance(hop, tuple):
+            return 1
+        band, mode = hop
 
 # ---------------------------------------------------------------------------
 # Band/mode tune commands: t<band>c()/t<band>s() move the rig to that
@@ -678,6 +709,20 @@ def t10s():
     if checkdebug():
         print("\nt10s detected\n")
     return tuneBand("10m", "ssb")
+
+def _make_tune_command(name: str, band: str, mode: str):
+    def command():
+        if checkdebug():
+            print(f"\n{name} detected\n")
+        return tuneBand(band, mode)
+    command.__name__ = command.__qualname__ = name
+    return command
+
+# t7c, t7s, t14c, ... from BAND_ALIASES (each needs a pyproject.toml line)
+for _alias, _band in BAND_ALIASES.items():
+    for _letter, _mode in (("c", "cw"), ("s", "ssb")):
+        if _mode in BAND_PLAN[_band]:
+            globals()[f"t{_alias}{_letter}"] = _make_tune_command(f"t{_alias}{_letter}", _band, _mode)
 
 # ---------------------------------------------------------------------------
 # WSPR band setup, for unattended programs (grayline). Unlike the commands
@@ -869,6 +914,17 @@ def Charlotte():
 # what was there on entry. Safe to call from CW or SSB (or any other mode).
 
 def ft():
+    """The ft command: tune where you are. A band command typed at its
+    prompt hops into that band, as from a t<band> command."""
+    hop = fullTune()
+    if isinstance(hop, tuple):
+        return tuneBand(*hop)
+    return hop
+
+def fullTune():
+    """Returns 1 after Enter (return path done), None if the rig couldn't be
+    read, or (band, mode) if a band command was typed (return path skipped;
+    the caller tunes that band next)."""
     if checkdebug():
         print("\nFull Tune detected\n")
 
@@ -890,7 +946,14 @@ def ft():
     send_rig("W ST0; 0")        # Set SPLIT to OFF
     setpower(5)                 # Set POWER to 5W
 
-    input("Press Enter to continue...")
+    while True:
+        reply = input("Press Enter to continue...")
+        if not reply.strip():
+            break
+        hop = parse_band_command(reply)
+        if hop:
+            return hop              # abandon this tune: no return path
+        print(f"Not recognized: {reply.strip()}")
 
     # Exit tuning state: keyer back on, VFO-A stays primary (never exit with
     # VFO-B selected), restore original mode, THEN sync VFOB -- AB copies
