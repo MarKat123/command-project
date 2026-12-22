@@ -120,6 +120,14 @@ for seven weeks).
    - Open question: shorten windows to ±30 min? The data says the useful changes run to ±60, so not yet.
      Changing it means changing `margin` in `suntimes.next_windows` AND Gray time in that WSJT-X copy.
    - Still wanted: a WSPR plan with graphical output.
+10. **160m: get the antennas to load (station experiment, not code).** `t160c`/`t160s` already exist
+    (30W cap; `ft` tunes at 5W). The 80/40/random-length dipole is very short on 160m. Idea to try: tie
+    both feedline conductors together and feed against ground/radials ("Marconi T", dipole as top hat).
+    Needs a remote relay board to switch between normal and T feed. Safety habit while experimenting:
+    check SWR after the 5W tune before going to 30W; above ~2:1, stay at 5W. Verify the FTDX10's
+    high-SWR protection in its manual rather than relying on the 30W cap.
+11. **6m: `t6c`/`t6s` with `t50c`/`t50s` aliases.** Add 6m to `BAND_PLAN` and `BAND_MAX_POWER`.
+    Needs from the operator: CW and SSB default frequencies, power cap, which antenna.
 
 ## Layout
 
